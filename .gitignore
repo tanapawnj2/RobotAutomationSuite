@@ -1,0 +1,36 @@
+# Whitelist: only the program, its data and its tests are published.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/ROBOT_LAUNCHER.py
+!/SCREENCAPTUREv2.py
+!/auto_load_combination_asce7.py
+!/auto_load_combination_kfg2566.py
+!/auto_seismic_mayp.py
+!/auto_steel_verify.py
+!/autoloadcombination.py
+!/autoloadcombination_Definefactor.py
+!/delete_combinations.py
+!/delete_load_cases.py
+!/gencache_repair.py
+!/mayp1301_calc.py
+!/mayp1301_data.py
+!/mayp1301_ss_s1.json
+!/reorder_cases.py
+!/report_data.py
+!/report_ratio.py
+!/report_tables.py
+!/report_word.py
+!/robot_capture_api.py
+!/robot_capture_structure.py
+!/robot_capture_structure_v2.py
+!/robot_windows.py
+!/seismic_memory.py
+!/report_template.docx
+!/report_information.docx
+!/tests/
+__pycache__/
+# per-user / per-project memory files (contain client model paths)
+autoreport_header.json
+seismic_sds.json
