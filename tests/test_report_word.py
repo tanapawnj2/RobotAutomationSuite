@@ -374,17 +374,46 @@ def test_blank_author_and_address_keep_robots_header(tmp_path):
     assert ",OLD CITY 10500\tProject: M" in lines
 
 
-def test_header_fields_are_remembered_between_runs(tmp_path):
-    from report_word import load_header_fields, save_header_fields, DEFAULT_AUTHOR, DEFAULT_ADDRESS
-    path = tmp_path / "autoreport_header.json"
-    assert load_header_fields(str(path)) == (DEFAULT_AUTHOR, DEFAULT_ADDRESS)   # first run
-    assert DEFAULT_AUTHOR == "Tanapawn Jardrit"
-    assert DEFAULT_ADDRESS.splitlines() == ["654/18-19 SAMYAN BUSINESS TOWN, RAMA 4",
-                                            "MAHA PHRUETTHARAM, BANGRAK, BANGKOK 10500"]
-    save_header_fields(str(path), "นายทดสอบ", "99 ถนนใหม่\nกรุงเทพฯ")
-    assert load_header_fields(str(path)) == ("นายทดสอบ", "99 ถนนใหม่\nกรุงเทพฯ")
-    path.write_text("not json", encoding="utf-8")
-    assert load_header_fields(str(path)) == (DEFAULT_AUTHOR, DEFAULT_ADDRESS)   # broken file
+def test_first_run_has_no_personal_defaults(tmp_path):
+    from report_word import load_settings
+    assert load_settings(str(tmp_path / "settings.json")) == {
+        "author": "", "address": "", "cover_author": "",
+        "cover_title": "ROOF STRUCTURE CALCULATION", "setup_done": False}
+
+
+def test_settings_are_saved_and_header_memory_keeps_the_rest(tmp_path):
+    from report_word import load_settings, save_settings, load_header_fields, save_header_fields
+    p = str(tmp_path / "settings.json")
+    save_settings(p, author="นายทดสอบ", address="99 ถนนใหม่\nกรุงเทพฯ", cover_author="ABC CO., LTD.",
+                  cover_title="STEEL ROOF CALCULATION", setup_done=True)
+    save_header_fields(p, "คนใหม่", "ที่อยู่ใหม่")          # the AUTOREPORT panel remembers the header
+    s = load_settings(p)
+    assert (s["author"], s["address"]) == ("คนใหม่", "ที่อยู่ใหม่")
+    assert (s["cover_author"], s["cover_title"], s["setup_done"]) == \
+        ("ABC CO., LTD.", "STEEL ROOF CALCULATION", True)
+    assert load_header_fields(p) == ("คนใหม่", "ที่อยู่ใหม่")
+
+
+def test_old_header_file_keeps_its_values_but_still_asks_for_setup(tmp_path):
+    from report_word import load_settings
+    p = tmp_path / "settings.json"
+    p.write_text('{"author": "A", "address": "B"}', encoding="utf-8")
+    s = load_settings(str(p))
+    assert (s["author"], s["address"], s["setup_done"]) == ("A", "B", False)
+
+
+def test_broken_settings_file_gives_the_defaults(tmp_path):
+    from report_word import load_settings
+    p = tmp_path / "settings.json"
+    p.write_text("not json", encoding="utf-8")
+    assert load_settings(str(p))["setup_done"] is False
+
+
+def test_no_personal_details_are_built_in():
+    import report_word
+    src = open(report_word.__file__, encoding="utf-8").read()
+    assert report_word.COVER_AUTHOR == ""
+    assert "Tanapawn" not in src and "SAMYAN" not in src and "SITRON" not in src
 
 
 def test_cover_title_default_is_roof_structure():
@@ -417,11 +446,6 @@ def test_cover_without_title_when_left_out(tmp_path):
     assert _cover_lines(tmp_path, "") == ["STRUCTURE ANALYSIS", "Project: PRJ"]
 
 
-def test_cover_author_default_is_sitron_power():
-    from report_word import COVER_AUTHOR
-    assert COVER_AUTHOR == "SITRON POWER"
-
-
 def _cover_author_lines(tmp_path, **kw):
     import docx
     from report_word import build_book
@@ -437,8 +461,8 @@ def _cover_author_lines(tmp_path, **kw):
 
 
 @pytest.mark.skipif(not _word_available(), reason="needs Word")
-def test_cover_author_defaults_to_sitron_power(tmp_path):
-    assert _cover_author_lines(tmp_path) == ["Author: SITRON POWER"]
+def test_cover_author_line_is_dropped_when_none_is_set(tmp_path):
+    assert _cover_author_lines(tmp_path) == []          # each user sets their own in ตั้งค่า
 
 
 @pytest.mark.skipif(not _word_available(), reason="needs Word")

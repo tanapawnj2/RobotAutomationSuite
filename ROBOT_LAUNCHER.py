@@ -492,9 +492,17 @@ def _fmt_num(val):
     return str(val)
 
 
+def needs_first_run_setup(path: str) -> bool:
+    """True until the user has saved the first-launch settings (ตั้งค่าเริ่มต้น)."""
+    import report_word as rw
+    return not rw.load_settings(path)["setup_done"]
+
+
 class App:
-    def __init__(self, root):
+    def __init__(self, root, first_run_check=True):
         self.root = root
+        import report_word as rw
+        self._settings_path = os.path.join(BASE_DIR, rw.SETTINGS_FILE)
         self.proc = None
         self.proc_label = None
         self.out_queue = queue.Queue()
@@ -516,6 +524,8 @@ class App:
         root.minsize(root.winfo_reqwidth(), 0)
 
         self._poll_queue()
+        if first_run_check and needs_first_run_setup(self._settings_path):
+            root.after(400, lambda: self._open_settings(first_run=True))
 
     # -- layout --------------------------------------------------------
 
@@ -543,6 +553,8 @@ class App:
         self.console_btn = ttk.Button(actions, text="Console ▸", style="Ghost.TButton",
                                       command=self.toggle_console)
         self.console_btn.pack(side="right")
+        ttk.Button(actions, text="⚙ ตั้งค่า", style="Ghost.TButton",
+                   command=self._open_settings).pack(side="right", padx=(0, 4))
 
         # ปุ่มเครื่องมือ จัดกลุ่ม 2 คอลัมน์
         body = ttk.Frame(root, padding=(14, 4, 14, 8))
@@ -624,6 +636,66 @@ class App:
         mark = "›" if kind == "hint" else "●"
         self.status.configure(text=f"{mark}  {self._fit(text)}",
                               foreground=_STATUS_COLORS[kind])
+
+    def _open_settings(self, first_run=False):
+        """ตั้งค่าเริ่มต้น: the user's own defaults for the AUTOREPORT book (page-header
+        Author / Address, cover Author and cover title). Shown by itself on first launch
+        (ข้ามไปก่อน = ask again next time) and from the ⚙ ตั้งค่า button any time."""
+        import report_word as rw
+        cur = rw.load_settings(self._settings_path)
+        win = tk.Toplevel(self.root)
+        win.title("ตั้งค่าเริ่มต้น" + (" — เปิดใช้งานครั้งแรก" if first_run else ""))
+        win.transient(self.root)
+        frm = ttk.Frame(popup_body(win), padding=16)
+        frm.pack(fill="both", expand=True)
+        intro = ("ยินดีต้อนรับ — กรอกค่าเริ่มต้นของคุณสำหรับเล่มรายการคำนวณ (AUTOREPORT)\n"
+                 "แก้ไขภายหลังได้ที่ปุ่ม ⚙ ตั้งค่า บนหน้าหลัก") if first_run else \
+            "ค่าเริ่มต้นที่จะเติมให้ในหน้าต่าง AUTOREPORT (แก้เฉพาะเล่มได้ที่หน้าต่างนั้น)"
+        ttk.Label(frm, text=intro, wraplength=470).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+
+        ttk.Label(frm, text="หัวกระดาษ (ทุกหน้า)", font=(FONT, 9, "bold")).grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Label(frm, text="Author:").grid(row=2, column=0, sticky="w", pady=2)
+        author_var = tk.StringVar(value=cur["author"])
+        author_entry = ttk.Entry(frm, textvariable=author_var, width=52)
+        author_entry.grid(row=2, column=1, sticky="ew", pady=2)
+        ttk.Label(frm, text="Address:").grid(row=3, column=0, sticky="nw", pady=2)
+        address_txt = tk.Text(frm, height=2, width=52, font=(FONT, 9), wrap="none")
+        address_txt.grid(row=3, column=1, sticky="ew", pady=2)
+        address_txt.insert("1.0", cur["address"])
+        ttk.Label(frm, text="(เว้นว่าง = ใช้ค่าที่ Robot เขียนไว้)", foreground=C_MUTED
+                  ).grid(row=4, column=1, sticky="w")
+
+        ttk.Label(frm, text="หน้าปก", font=(FONT, 9, "bold")).grid(row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        ttk.Label(frm, text="Author ที่ปก:").grid(row=6, column=0, sticky="w", pady=2)
+        cover_author_var = tk.StringVar(value=cur["cover_author"])
+        ttk.Entry(frm, textvariable=cover_author_var, width=52).grid(row=6, column=1, sticky="ew", pady=2)
+        ttk.Label(frm, text="หัวเรื่องปก:").grid(row=7, column=0, sticky="w", pady=2)
+        cover_title_var = tk.StringVar(value=cur["cover_title"])
+        ttk.Entry(frm, textvariable=cover_title_var, width=52).grid(row=7, column=1, sticky="ew", pady=2)
+        ttk.Label(frm, text="(เช่น ชื่อบริษัท / ROOF STRUCTURE CALCULATION — เว้นว่าง = ไม่ใส่)",
+                  foreground=C_MUTED).grid(row=8, column=1, sticky="w")
+
+        def save():
+            try:
+                rw.save_settings(self._settings_path, author=author_var.get().strip(),
+                                 address=address_txt.get("1.0", "end").strip(),
+                                 cover_author=cover_author_var.get().strip(),
+                                 cover_title=cover_title_var.get().strip(), setup_done=True)
+            except OSError as e:
+                messagebox.showerror("บันทึกไม่สำเร็จ", str(e), parent=win)
+                return
+            win.destroy()
+            self._set_status("idle", "บันทึกค่าเริ่มต้นแล้ว")
+
+        btns = ttk.Frame(win, padding=(16, 0, 16, 16))
+        btns.pack(fill="x")
+        ttk.Button(btns, text="ข้ามไปก่อน" if first_run else "ยกเลิก", command=win.destroy).pack(side="right")
+        ttk.Button(btns, text="บันทึก", style="Accent.TButton", command=save).pack(side="right", padx=6)
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        fit_popup(win)
+        author_entry.focus_set()
+        win.grab_set()
+        win.wait_window()
 
     def _set_status(self, kind, text):
         self._status_state = (kind, text)
@@ -806,24 +878,27 @@ class App:
         frm = ttk.Frame(popup_body(win), padding=16)
         frm.pack(fill="both", expand=True)
 
-        title_on = tk.BooleanVar(value=True)
+        header_file = getattr(self, "_settings_path", os.path.join(BASE_DIR, rw.SETTINGS_FILE))
+        settings = rw.load_settings(header_file)           # the user's ⚙ ตั้งค่า defaults
+        title_on = tk.BooleanVar(value=bool(settings["cover_title"]))
         ttk.Checkbutton(frm, text="หัวเรื่องปก:", variable=title_on).grid(row=0, column=0, sticky="w")
-        title_var = tk.StringVar(value=rw.COVER_TITLE)
+        title_var = tk.StringVar(value=settings["cover_title"] or rw.COVER_TITLE)
         title_entry = ttk.Entry(frm, textvariable=title_var, width=58)
         title_entry.grid(row=0, column=1, columnspan=3, sticky="ew", pady=2)
         title_on.trace_add("write", lambda *_: title_entry.configure(
             state="normal" if title_on.get() else "disabled"))
         # cover "Author:" line (separate from the page-header Author below)
-        cover_author_on = tk.BooleanVar(value=True)
+        cover_author_on = tk.BooleanVar(value=bool(settings["cover_author"]))
         ttk.Checkbutton(frm, text="Author ที่ปก:", variable=cover_author_on).grid(row=1, column=0, sticky="w")
-        cover_author_var = tk.StringVar(value=rw.COVER_AUTHOR)
+        cover_author_var = tk.StringVar(value=settings["cover_author"])
         cover_author_entry = ttk.Entry(frm, textvariable=cover_author_var, width=58)
         cover_author_entry.grid(row=1, column=1, columnspan=3, sticky="ew", pady=2)
         cover_author_on.trace_add("write", lambda *_: cover_author_entry.configure(
             state="normal" if cover_author_on.get() else "disabled"))
+        title_entry.configure(state="normal" if title_on.get() else "disabled")
+        cover_author_entry.configure(state="normal" if cover_author_on.get() else "disabled")
         # page header: Author / Address replace what Robot writes (blank = keep Robot's)
-        header_file = os.path.join(BASE_DIR, rw.HEADER_FIELDS_FILE)
-        author_default, address_default = rw.load_header_fields(header_file)
+        author_default, address_default = settings["author"], settings["address"]
         ttk.Label(frm, text="หัวกระดาษ", font=(FONT, 9, "bold")).grid(row=12, column=0, sticky="w", pady=(12, 2))
         ttk.Label(frm, text="(เว้นว่าง = ใช้ค่าจาก Robot)", foreground=C_MUTED
                   ).grid(row=12, column=1, columnspan=3, sticky="w", pady=(12, 2))

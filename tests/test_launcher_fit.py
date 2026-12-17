@@ -78,7 +78,7 @@ def test_every_launcher_popup_is_fitted():
 def test_main_window_with_console_fits_a_short_screen(root, monkeypatch):
     # keep this test last: App binds itself to the shared root
     monkeypatch.setattr(L, "work_area", lambda w: (0, 0, 1093, 500))
-    app = L.App(root)
+    app = L.App(root, first_run_check=False)
     root.geometry("+50+40")
     app._set_console_visible(True)
     root.update()

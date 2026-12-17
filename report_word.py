@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 WD_FORMAT_DOCX = 16
 COVER_TITLE = "ROOF STRUCTURE CALCULATION"           # default in the AUTOREPORT panel
-COVER_AUTHOR = "SITRON POWER"                          # cover "Author:" default in the panel
+COVER_AUTHOR = ""             # cover "Author:" line; each user sets theirs in ตั้งค่า (settings file)
 REFERENCE_COVER_TITLE = "INVERTER STATION STRUCTURE CALCULATION"   # title line of the reference book
 CRITERIA_END = "7. Load Combination"
 
@@ -500,27 +500,48 @@ def _replace_after_label(story, label: str, stop: str, value: str, span: int = 0
     part.LanguageIDOther = WD_THAI
 
 
-HEADER_FIELDS_FILE = "autoreport_header.json"
-DEFAULT_AUTHOR = "Tanapawn Jardrit"
-DEFAULT_ADDRESS = "654/18-19 SAMYAN BUSINESS TOWN, RAMA 4\nMAHA PHRUETTHARAM, BANGRAK, BANGKOK 10500"
+# Per-user defaults, set on first launch ("ตั้งค่าเริ่มต้น") and changeable from the
+# launcher's ตั้งค่า button. Kept next to the program; nothing personal is built in.
+SETTINGS_FILE = HEADER_FIELDS_FILE = "autoreport_header.json"
+SETTING_DEFAULTS = {"author": "", "address": "", "cover_author": COVER_AUTHOR, "cover_title": COVER_TITLE}
 
 
-def load_header_fields(path: str) -> tuple[str, str]:
-    """(author, address) last typed in the AUTOREPORT panel, else the defaults;
-    blanks in the panel keep Robot's own header text."""
+def _read_settings_file(path) -> dict:
     import json
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        return str(data.get("author", "")), str(data.get("address", ""))
-    except (OSError, ValueError, AttributeError):
-        return DEFAULT_AUTHOR, DEFAULT_ADDRESS
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_settings(path: str) -> dict:
+    """author, address (page header), cover_author, cover_title and setup_done
+    (False until the user has saved the first-launch settings)."""
+    data = _read_settings_file(path)
+    out = {k: str(data.get(k, v)) for k, v in SETTING_DEFAULTS.items()}
+    out["setup_done"] = bool(data.get("setup_done", False))
+    return out
+
+
+def save_settings(path: str, **values) -> None:
+    """Update only the given keys, keeping the rest of the file."""
+    import json
+    data = _read_settings_file(path)
+    data.update(values)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def load_header_fields(path: str) -> tuple[str, str]:
+    """(author, address) for the page header; blanks keep Robot's own header text."""
+    s = load_settings(path)
+    return s["author"], s["address"]
 
 
 def save_header_fields(path: str, author: str, address: str) -> None:
-    import json
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump({"author": author, "address": address}, f, ensure_ascii=False, indent=1)
+    save_settings(path, author=author, address=address)
 
 
 def _set_header_fields(doc, author: str = "", address: str = "") -> None:
